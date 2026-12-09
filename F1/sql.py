@@ -1,15 +1,14 @@
+"""Create the empty tables for the F1 race database."""
 import sqlite3
-import pandas as pd
+from pathlib import Path
 
-# Connect to SQLite database
-conn = sqlite3.connect('f1_race_analyzer.db')
-cursor = conn.cursor()
+DB_PATH = Path(__file__).with_name("f1_race_analyzer.db")
 
 # Define table schemas
 table_schemas = {
     "Circuits": """
         CREATE TABLE IF NOT EXISTS Circuits (
-            circuitId TEXT PRIMARY KEY,
+            circuitId INTEGER PRIMARY KEY,
             circuitRef TEXT,
             name TEXT,
             location TEXT,
@@ -22,7 +21,7 @@ table_schemas = {
     """,
     "Drivers": """
         CREATE TABLE IF NOT EXISTS Drivers (
-            driverId TEXT PRIMARY KEY,
+            driverId INTEGER PRIMARY KEY,
             forename TEXT,
             surname TEXT,
             dob TEXT,
@@ -32,12 +31,21 @@ table_schemas = {
             url TEXT
         );
     """,
+    "Constructors": """
+        CREATE TABLE IF NOT EXISTS Constructors (
+            constructorId INTEGER PRIMARY KEY,
+            constructorRef TEXT,
+            name TEXT,
+            nationality TEXT,
+            url TEXT
+        );
+    """,
     "Races": """
         CREATE TABLE IF NOT EXISTS Races (
-            raceId TEXT PRIMARY KEY,
+            raceId INTEGER PRIMARY KEY,
             year INTEGER,
             round INTEGER,
-            circuitId TEXT,
+            circuitId INTEGER,
             name TEXT,
             date TEXT,
             time TEXT,
@@ -56,10 +64,10 @@ table_schemas = {
     """,
     "Results": """
         CREATE TABLE IF NOT EXISTS Results (
-            resultId TEXT PRIMARY KEY,
-            raceId TEXT,
-            driverId TEXT,
-            constructorId TEXT,
+            resultId INTEGER PRIMARY KEY,
+            raceId INTEGER,
+            driverId INTEGER,
+            constructorId INTEGER,
             number INTEGER,
             grid INTEGER,
             position INTEGER,
@@ -73,13 +81,14 @@ table_schemas = {
             rank INTEGER,
             fastestLapTime TEXT,
             fastestLapSpeed REAL,
-            statusId TEXT
+            statusId INTEGER
         );
     """,
     "DriverStandings": """
         CREATE TABLE IF NOT EXISTS DriverStandings (
-            driverStandingsId TEXT PRIMARY KEY,
-            driverId TEXT,
+            driverStandingsId INTEGER PRIMARY KEY,
+            raceId INTEGER,
+            driverId INTEGER,
             points REAL,
             wins INTEGER,
             position INTEGER,
@@ -88,8 +97,9 @@ table_schemas = {
     """,
     "ConstructorStandings": """
         CREATE TABLE IF NOT EXISTS ConstructorStandings (
-            constructorStandingsId TEXT PRIMARY KEY,
-            constructorId TEXT,
+            constructorStandingsId INTEGER PRIMARY KEY,
+            raceId INTEGER,
+            constructorId INTEGER,
             points REAL,
             wins INTEGER,
             position INTEGER,
@@ -98,31 +108,33 @@ table_schemas = {
     """,
     "LapTimes": """
         CREATE TABLE IF NOT EXISTS LapTimes (
-            raceId TEXT,
-            driverId TEXT,
+            raceId INTEGER,
+            driverId INTEGER,
             lap INTEGER,
             position INTEGER,
             time TEXT,
-            milliseconds INTEGER
+            milliseconds INTEGER,
+            PRIMARY KEY (raceId, driverId, lap)
         );
     """,
     "PitStops": """
         CREATE TABLE IF NOT EXISTS PitStops (
-            raceId TEXT,
-            driverId TEXT,
+            raceId INTEGER,
+            driverId INTEGER,
             stop INTEGER,
             lap INTEGER,
             time TEXT,
             duration TEXT,
-            milliseconds INTEGER
+            milliseconds INTEGER,
+            PRIMARY KEY (raceId, driverId, stop)
         );
     """,
     "Qualifying": """
         CREATE TABLE IF NOT EXISTS Qualifying (
-            qualifyId TEXT PRIMARY KEY,
-            raceId TEXT,
-            driverId TEXT,
-            constructorId TEXT,
+            qualifyId INTEGER PRIMARY KEY,
+            raceId INTEGER,
+            driverId INTEGER,
+            constructorId INTEGER,
             number INTEGER,
             position INTEGER,
             q1 TEXT,
@@ -138,17 +150,24 @@ table_schemas = {
     """,
     "Status": """
         CREATE TABLE IF NOT EXISTS Status (
-            statusId TEXT PRIMARY KEY,
+            statusId INTEGER PRIMARY KEY,
             status TEXT
         );
     """
 }
 
-for table_name, schema in table_schemas.items():
-    print(f"Creating table: {table_name}")
-    cursor.execute(schema)
-    
-conn.commit()
 
-conn.close()
-print("All tables created successfully!")
+def create_tables(db_path=DB_PATH):
+    """Create every table in table_schemas (safe to run more than once)."""
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    for table_name, schema in table_schemas.items():
+        print(f"Creating table: {table_name}")
+        cursor.execute(schema)
+    conn.commit()
+    conn.close()
+    print("All tables created successfully!")
+
+
+if __name__ == "__main__":
+    create_tables()

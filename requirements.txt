@@ -1,0 +1,4 @@
+pandas>=2.0
+matplotlib>=3.7
+# Only needed for the optional F1/api_data.py experiment:
+requests>=2.31

@@ -1,90 +1,151 @@
+"""Make charts from the F1 race database and save them as PNG images."""
 import sqlite3
-import pandas as pd
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")  # save image files; no window needed
 import matplotlib.pyplot as plt
-import plotly.express as px
+import pandas as pd
 
-# Connect to the SQLite database
-conn = sqlite3.connect('f1_race_analyzer.db')
+from sql import DB_PATH
 
-def fetch_data(query):
-    return pd.read_sql_query(query, conn)
+IMAGES_DIR = Path(__file__).resolve().parent.parent / "images"
+SKY_BLUE = "#29ABE2"
+NAVY = "#1D2F4F"
 
-# Helper to check for empty data
-def validate_and_plot(df, plot_func):
-    if df.empty:
-        print("No data available for the specified query.")
-    else:
-        print(df.head())
-        plot_func(df)
 
-# Visual 1: Driver Standings Over a Season (Bar Chart)
-def plot_driver_standings(df):
-    plt.figure(figsize=(10, 6))
-    plt.barh(df['driver_name'], df['total_points'], color='skyblue')
-    plt.title('Driver Standings (2023)', fontsize=16)
-    plt.xlabel('Total Points', fontsize=12)
-    plt.ylabel('Driver Name', fontsize=12)
-    plt.gca().invert_yaxis() # Rank from top to bottom
-    plt.tight_layout()
-    plt.show()
+def fetch_data(conn, query, params=()):
+    return pd.read_sql_query(query, conn, params=params)
 
-query = """
-SELECT Drivers.Name AS driver_name, SUM(Results.Points) AS total_points
-FROM Results
-JOIN Drivers ON Results.Driver_ID = Drivers.ID
-JOIN Races ON Results.Race_ID = Races.ID
-WHERE Races.Date BETWEEN '2023-01-01' AND '2023-12-31'
-GROUP BY Drivers.Name
-ORDER BY total_points DESC;
-"""
 
-df = fetch_data(query)
-validate_and_plot(df, plot_driver_standings)
+def latest_season(conn):
+    """The newest season that has final standings in the data."""
+    query = """
+        SELECT MAX(Races.year) AS year
+        FROM DriverStandings
+        JOIN Races ON DriverStandings.raceId = Races.raceId;
+    """
+    return int(fetch_data(conn, query)["year"][0])
 
-# Visual 2: Team Rankings (Bar Chart)
-def plot_team_rankings(df):
-    fig = px.bar(df, x='team_name', y='total_points', title='Team Rankings (2023)', text='total_points')
-    fig.update_traces(textposition='outside')
-    fig.update_layout(xaxis_title='Team', yaxis_title='Total Points', title_x=0.5)
-    fig.show()
 
-query = """
-SELECT Teams.Name AS team_name, SUM(Results.Points) AS total_points
-FROM Results
-JOIN Teams ON Results.Team_ID = Teams.ID
-JOIN Races ON Results.Race_ID = Races.ID
-WHERE Races.Date BETWEEN '2023-01-01' AND '2023-12-31'
-GROUP BY Teams.Name
-ORDER BY total_points DESC;
-"""
-df = fetch_data(query)
-validate_and_plot(df, plot_team_rankings)
+def final_round(conn, year):
+    """The raceId of the last race of a season."""
+    query = "SELECT raceId FROM Races WHERE year = ? ORDER BY round DESC LIMIT 1;"
+    return int(fetch_data(conn, query, (year,))["raceId"][0])
 
-# Visual 3: Driver Points Progression Over the Season (Line Chart)
-def plot_points_progression(df):
-    print("Data for points progression (unique):\n", df.head())
-    pivot_df = df.pivot(index='race_name', columns='driver_name', values='total_points')
-    if pivot_df.empty:
-        print("No data available for the pivot table.")
-    else:
-        pivot_df.plot(kind='line', figsize=(12, 6), marker='o')
-        plt.title('Driver Points Progression (2023)', fontsize=16)
-        plt.xlabel('Race', fontsize=12)
-        plt.ylabel('Points', fontsize=12)
-        plt.legend(title='Driver', bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=10)
-        plt.xticks(rotation=45)
-        plt.tight_layout()
-        plt.show()
 
-query = """
-SELECT Races.Name AS race_name, SUM(Results.Points) AS total_points, Drivers.Name AS driver_name
-FROM Results
-JOIN Races ON Results.Race_ID = Races.ID
-JOIN Drivers ON Results.Driver_ID = Drivers.ID
-WHERE Races.Date BETWEEN '2023-01-01' AND '2023-12-31'
-GROUP BY race_name, driver_name
-ORDER BY Races.Date;
-"""
+def save(fig, name):
+    IMAGES_DIR.mkdir(exist_ok=True)
+    path = IMAGES_DIR / name
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved {path.name}")
 
-df = fetch_data(query)
-validate_and_plot(df, plot_points_progression)
+
+# Chart 1: Driver championship standings (top 10)
+def plot_driver_standings(conn, year):
+    query = """
+        SELECT Drivers.forename || ' ' || Drivers.surname AS driver_name,
+               DriverStandings.points AS points
+        FROM DriverStandings
+        JOIN Drivers ON DriverStandings.driverId = Drivers.driverId
+        WHERE DriverStandings.raceId = ?
+        ORDER BY DriverStandings.position
+        LIMIT 10;
+    """
+    df = fetch_data(conn, query, (final_round(conn, year),))
+    fig, ax = plt.subplots(figsize=(10, 6))
+    bars = ax.barh(df["driver_name"], df["points"], color=SKY_BLUE)
+    ax.bar_label(bars, fmt="%g", padding=3, color=NAVY)
+    ax.invert_yaxis()  # leader at the top
+    ax.set_title(f"Driver Standings, {year} (Top 10)", fontsize=16, color=NAVY)
+    ax.set_xlabel("Championship points")
+    save(fig, f"driver_standings_{year}.png")
+    return df
+
+
+# Chart 2: Constructor (team) championship standings
+def plot_team_standings(conn, year):
+    query = """
+        SELECT Constructors.name AS team_name,
+               ConstructorStandings.points AS points
+        FROM ConstructorStandings
+        JOIN Constructors ON ConstructorStandings.constructorId = Constructors.constructorId
+        WHERE ConstructorStandings.raceId = ?
+        ORDER BY ConstructorStandings.position;
+    """
+    df = fetch_data(conn, query, (final_round(conn, year),))
+    fig, ax = plt.subplots(figsize=(10, 6))
+    bars = ax.bar(df["team_name"], df["points"], color=SKY_BLUE)
+    ax.bar_label(bars, fmt="%g", padding=3, color=NAVY)
+    ax.set_title(f"Constructor Standings, {year}", fontsize=16, color=NAVY)
+    ax.set_ylabel("Championship points")
+    plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
+    save(fig, f"team_standings_{year}.png")
+    return df
+
+
+# Chart 3: Points progression through the season (top 5 drivers)
+def plot_points_progression(conn, year):
+    query = """
+        SELECT Races.round AS round,
+               Drivers.forename || ' ' || Drivers.surname AS driver_name,
+               DriverStandings.points AS points
+        FROM DriverStandings
+        JOIN Races ON DriverStandings.raceId = Races.raceId
+        JOIN Drivers ON DriverStandings.driverId = Drivers.driverId
+        WHERE Races.year = ?
+          AND DriverStandings.driverId IN (
+              SELECT driverId FROM DriverStandings
+              WHERE raceId = ? ORDER BY position LIMIT 5)
+        ORDER BY Races.round;
+    """
+    df = fetch_data(conn, query, (year, final_round(conn, year)))
+    pivot_df = df.pivot(index="round", columns="driver_name", values="points")
+    order = pivot_df.iloc[-1].sort_values(ascending=False).index
+    fig, ax = plt.subplots(figsize=(12, 6))
+    pivot_df[order].plot(ax=ax, marker="o", linewidth=2)
+    ax.set_title(f"Points Progression, {year} (Top 5 Drivers)", fontsize=16, color=NAVY)
+    ax.set_xlabel("Round")
+    ax.set_ylabel("Championship points")
+    ax.legend(title="Driver", bbox_to_anchor=(1.02, 1), loc="upper left")
+    save(fig, f"points_progression_{year}.png")
+    return pivot_df
+
+
+# Chart 4: One team's championship points by season
+def plot_team_history(conn, team_name="Williams", first_year=2000):
+    query = """
+        SELECT Races.year AS year, ConstructorStandings.points AS points
+        FROM ConstructorStandings
+        JOIN Races ON ConstructorStandings.raceId = Races.raceId
+        JOIN Constructors ON ConstructorStandings.constructorId = Constructors.constructorId
+        WHERE Constructors.name = ?
+          AND Races.year >= ?
+          AND Races.round = (SELECT MAX(r2.round) FROM Races r2 WHERE r2.year = Races.year)
+        ORDER BY Races.year;
+    """
+    df = fetch_data(conn, query, (team_name, first_year))
+    fig, ax = plt.subplots(figsize=(12, 5))
+    ax.plot(df["year"], df["points"], marker="o", color=SKY_BLUE, linewidth=2)
+    ax.set_title(f"{team_name}: Championship Points by Season", fontsize=16, color=NAVY)
+    ax.set_xlabel("Season")
+    ax.set_ylabel("Points")
+    ax.grid(alpha=0.3)
+    save(fig, f"{team_name.lower()}_by_season.png")
+    return df
+
+
+def make_charts(db_path=DB_PATH):
+    conn = sqlite3.connect(db_path)
+    year = latest_season(conn)
+    print(f"Latest season in the data: {year}")
+    plot_driver_standings(conn, year)
+    plot_team_standings(conn, year)
+    plot_points_progression(conn, year)
+    plot_team_history(conn, "Williams")
+    conn.close()
+
+
+if __name__ == "__main__":
+    make_charts()
