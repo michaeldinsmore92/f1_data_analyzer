@@ -1,6 +1,6 @@
 """Build the F1 race database from the CSV files, then make the charts.
 
-Run from anywhere:  python F1/main.py
+Run from the project folder:  python3 F1/main.py
 """
 from csv2db import import_all
 from sql import DB_PATH, create_tables

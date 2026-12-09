@@ -4,6 +4,8 @@ Turns 75 seasons of Formula 1 race data (1950–2024) into a SQLite database you
 
 ![Driver standings, 2024](images/driver_standings_2024.png)
 
+**New to Python?** Start with the [user guide](docs/USER_GUIDE.md). It walks you through everything on a Mac, step by step, no coding experience needed. There's a [PDF version](docs/F1_Data_Analyzer_User_Guide.pdf) too.
+
 ## What this does
 
 1. **Builds a database.** Creates 12 SQLite tables: drivers, teams, circuits, races, results, standings, lap times, pit stops, qualifying, seasons, and finishing status.
@@ -28,8 +30,8 @@ You need Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/michaeldinsmore92/f1_data_analyzer.git
-cd f1_data_analyzer && pip install -r requirements.txt
-python F1/main.py
+cd f1_data_analyzer && python3 -m pip install -r requirements.txt
+python3 F1/main.py
 ```
 
 The database is saved as `F1/f1_race_analyzer.db`, and the charts are saved in `images/`.
@@ -42,10 +44,12 @@ The database is saved as `F1/f1_race_analyzer.db`, and the charts are saved in `
 | `F1/sql.py` | Defines the 12 tables and their keys |
 | `F1/csv2db.py` | Loads each CSV file into its table |
 | `F1/visual.py` | Queries the database and saves the charts |
+| `F1/team_chart.py` | Draws any team's points by season: `python3 F1/team_chart.py "McLaren"` |
 | `F1/compare_columns.py` | Checks that every CSV's columns match its table |
 | `F1/api_data.py` | An early experiment that pulls race results from the Jolpica F1 API. It uses an older table layout and is not part of the main pipeline. |
 | `F1/*.csv` | The race data |
 | `images/` | The saved charts |
+| `docs/` | The user guide, in Markdown and PDF |
 
 ## Ask the database your own questions
 
@@ -71,10 +75,11 @@ print(pd.read_sql_query(query, conn))
 
 This prints Williams's three highest-scoring seasons: 2014 (320 points), 2015 (257), and 1996 (175). Because the points system changed, raw points favor recent seasons (see Notes).
 
-To chart a different team, change one line in `F1/visual.py`:
+To chart a different team, name it (and, if you like, the first season to show):
 
-```python
-plot_team_history(conn, "McLaren")
+```bash
+python3 F1/team_chart.py "McLaren"
+python3 F1/team_chart.py "Red Bull" 2005
 ```
 
 ## Notes

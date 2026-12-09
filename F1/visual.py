@@ -132,7 +132,7 @@ def plot_team_history(conn, team_name="Williams", first_year=2000):
     ax.set_xlabel("Season")
     ax.set_ylabel("Points")
     ax.grid(alpha=0.3)
-    save(fig, f"{team_name.lower()}_by_season.png")
+    save(fig, f"{team_name.lower().replace(' ', '_')}_by_season.png")
     return df
 
 
